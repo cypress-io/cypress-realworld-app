@@ -106,16 +106,26 @@ describe("Transaction Feed", function () {
       cy.wait("@mockedPublicTransactions")
         .its("response.body.results")
         .then((transactions) => {
-          const getTransactionFromEl = ($el: JQuery<Element>): TransactionResponseItem => {
-            const transactionId = $el.data("test").split("transaction-item-")[1];
-            return _.find(transactions, (transaction) => {
-              return transaction.id === transactionId;
-            })!;
+          // The item's element lives in the AUT, so its data-test is read there and the
+          // assertions on it run in .within() once the matching transaction is found
+          const withTransactionItem = (
+            label: string,
+            fn: (transaction: TransactionResponseItem) => void
+          ) => {
+            const item = () => cy.contains("[data-test*='transaction-item']", label);
+
+            item()
+              .its("dataset.test")
+              .then((testId: string) => {
+                const transactionId = testId.split("transaction-item-")[1];
+                const transaction = _.find(transactions, { id: transactionId })!;
+
+                item().within(() => fn(transaction));
+              });
           };
 
           cy.log("🚩Testing a paid payment transaction item");
-          cy.contains("[data-test*='transaction-item']", "paid").within(($el) => {
-            const transaction = getTransactionFromEl($el);
+          withTransactionItem("paid", (transaction) => {
             const formattedAmount = toDecimal(
               dinero({ amount: transaction.amount, currency: USD }),
               ({ value }) =>
@@ -140,8 +150,7 @@ describe("Transaction Feed", function () {
           });
 
           cy.log("🚩Testing a charged payment transaction item");
-          cy.contains("[data-test*='transaction-item']", "charged").within(($el) => {
-            const transaction = getTransactionFromEl($el);
+          withTransactionItem("charged", (transaction) => {
             const formattedAmount = toDecimal(
               dinero({ amount: transaction.amount, currency: USD }),
               ({ value }) =>
@@ -158,8 +167,7 @@ describe("Transaction Feed", function () {
           });
 
           cy.log("🚩Testing a requested payment transaction item");
-          cy.contains("[data-test*='transaction-item']", "requested").within(($el) => {
-            const transaction = getTransactionFromEl($el);
+          withTransactionItem("requested", (transaction) => {
             const formattedAmount = toDecimal(
               dinero({ amount: transaction.amount, currency: USD }),
               ({ value }) =>
@@ -197,7 +205,7 @@ describe("Transaction Feed", function () {
           .should("have.length", Cypress.expose("paginationPageSize"));
 
         const scrollHeight = () =>
-          cy.getBySel("transaction-list").children().invoke("prop", "scrollHeight");
+          cy.getBySel("transaction-list").children().first().its("scrollHeight");
 
         cy.log("📃 Scroll to next page");
         // a static alias keeps this height, where a query alias would measure again when read

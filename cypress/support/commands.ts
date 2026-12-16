@@ -138,7 +138,7 @@ Cypress.Commands.add("setTransactionAmountRange", (min, max, routeAlias) => {
     .and("have.css", "transform", "none");
 
   cy.getBySelLike("filter-amount-range-slider")
-    .invoke("outerWidth")
+    .its("offsetWidth")
     .then((width) => {
       const clicks = amountRangeClicks(min / 10, max / 10);
 
@@ -290,7 +290,7 @@ Cypress.Commands.add("pickDateRange", (startDate, endDate) => {
 
     return cy
       .get(".react-calendar__navigation__label")
-      .invoke("text")
+      .its("textContent")
       .then((label: string) => {
         const parsedDate = parseDate(label, "MMMM yyyy", new Date());
         const monthsDiff = differenceInMonths(new Date(), parsedDate);

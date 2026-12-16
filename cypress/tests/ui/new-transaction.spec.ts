@@ -162,7 +162,7 @@ describe("New Transaction", function () {
       // only check the balance display in desktop resolution
       // as it is NOT shown on mobile screen
       cy.get("[data-test=sidenav-user-balance]")
-        .invoke("text")
+        .its("textContent")
         .then((x) => {
           startBalance = x; // something like "$1,484.81"
           expect(startBalance).to.match(/\$\d/);
@@ -175,11 +175,12 @@ describe("New Transaction", function () {
 
     if (!isMobile()) {
       // make sure the new balance is displayed
-      cy.get("[data-test=sidenav-user-balance]").should(($el) => {
-        // here we only make sure the text has changed
-        // we could also convert the balance to actual number
-        // and confirm the new balance is the start balance - amount
-        expect($el.text()).to.not.equal(startBalance);
+      // here we only make sure the text has changed
+      // we could also convert the balance to actual number
+      // and confirm the new balance is the start balance - amount
+      // startBalance is set while the commands above run, so it's read once they have
+      cy.then(() => {
+        cy.get("[data-test=sidenav-user-balance]").should("not.have.text", startBalance);
       });
     }
     cy.visualSnapshot("Transaction Payment Submitted Notification");
