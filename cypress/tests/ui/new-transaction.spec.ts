@@ -30,7 +30,7 @@ describe("New Transaction", function () {
       ctx.user = users[0];
       ctx.contact = users[1];
 
-      return cy.loginByXstate(ctx.user.username);
+      return cy.loginByUi(ctx.user.username);
     });
   });
 
@@ -162,7 +162,7 @@ describe("New Transaction", function () {
       // only check the balance display in desktop resolution
       // as it is NOT shown on mobile screen
       cy.get("[data-test=sidenav-user-balance]")
-        .invoke("text")
+        .its("textContent")
         .then((x) => {
           startBalance = x; // something like "$1,484.81"
           expect(startBalance).to.match(/\$\d/);
@@ -175,16 +175,17 @@ describe("New Transaction", function () {
 
     if (!isMobile()) {
       // make sure the new balance is displayed
-      cy.get("[data-test=sidenav-user-balance]").should(($el) => {
-        // here we only make sure the text has changed
-        // we could also convert the balance to actual number
-        // and confirm the new balance is the start balance - amount
-        expect($el.text()).to.not.equal(startBalance);
+      // here we only make sure the text has changed
+      // we could also convert the balance to actual number
+      // and confirm the new balance is the start balance - amount
+      // startBalance is set while the commands above run, so it's read once they have
+      cy.then(() => {
+        cy.get("[data-test=sidenav-user-balance]").should("not.have.text", startBalance);
       });
     }
     cy.visualSnapshot("Transaction Payment Submitted Notification");
 
-    cy.switchUserByXstate(ctx.contact!.username);
+    cy.switchUser(ctx.contact!.username);
 
     const updatedAccountBalance = toDecimal(
       dinero({ amount: ctx.contact!.balance + transactionPayload.amount * 100, currency: USD }),
@@ -214,7 +215,7 @@ describe("New Transaction", function () {
     cy.getBySel("new-transaction-create-another-transaction").should("be.visible");
     cy.visualSnapshot("receiver - Transaction Payment Submitted Notification");
 
-    cy.switchUserByXstate(ctx.contact!.username);
+    cy.switchUser(ctx.contact!.username);
 
     cy.getBySelLike("personal-tab").click();
 
@@ -236,7 +237,7 @@ describe("New Transaction", function () {
     cy.getBySelLike("transaction-description").should("be.visible");
     cy.visualSnapshot("Accept Transaction Request");
 
-    cy.switchUserByXstate(ctx.user!.username);
+    cy.switchUser(ctx.user!.username);
 
     const updatedAccountBalance = toDecimal(
       dinero({ amount: ctx.user!.balance + transactionPayload.amount * 100, currency: USD }),
