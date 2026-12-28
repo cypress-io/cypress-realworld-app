@@ -1,3 +1,5 @@
+import { isMobile } from "../../support/utils";
+
 const apiUrl = Cypress.expose("apiUrl");
 const thirtyMinutes = 30 * 60 * 1000;
 const oneMinute = 60 * 1000;
@@ -58,6 +60,27 @@ describe("Sign out after 30 minutes without activity", function () {
     cy.getBySel("signin-idle-message").should("be.visible");
   });
 
+  it("counts activity in another tab", function () {
+    cy.login(this.user.username, "s3cret");
+    cy.location("pathname").should("equal", "/");
+
+    cy.tick(thirtyMinutes - oneMinute);
+
+    // What the browser does when the user is active in a second tab of the app
+    cy.window().then((win) => {
+      win.localStorage.setItem("authLastActivity", String(win.Date.now()));
+      win.dispatchEvent(new win.StorageEvent("storage", { key: "authLastActivity" }));
+    });
+
+    cy.tick(thirtyMinutes - oneMinute);
+    cy.location("pathname").should("equal", "/");
+    cy.get("@logout.all").should("have.length", 0);
+
+    cy.tick(oneMinute);
+    cy.wait("@logout");
+    cy.location("pathname").should("equal", "/signin");
+  });
+
   it("keeps a user who chose 'remember me' signed in", function () {
     cy.login(this.user.username, "s3cret", { rememberUser: true });
     cy.location("pathname").should("equal", "/");
@@ -66,5 +89,17 @@ describe("Sign out after 30 minutes without activity", function () {
     cy.location("pathname").should("equal", "/");
     cy.get("@logout.all").should("have.length", 0);
     cy.request(`${apiUrl}/checkAuth`).its("body.user.id").should("equal", this.user.id);
+
+    // Signing out forgets "remember me", so the next sign-in starts the idle timer again
+    if (isMobile()) {
+      cy.getBySel("sidenav-toggle").click();
+    }
+    cy.getBySel("sidenav-signout").click();
+    cy.location("pathname").should("equal", "/signin");
+    cy.window()
+      .its("localStorage.authState")
+      .then((authState) => {
+        expect(JSON.parse(authState).context.remember).to.equal(undefined);
+      });
   });
 });

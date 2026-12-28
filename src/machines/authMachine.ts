@@ -45,6 +45,8 @@ export interface AuthMachineContext {
 export const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 export const IDLE_SIGNED_OUT_MESSAGE = "You were signed out after 30 minutes of inactivity.";
 const ACTIVITY_EVENTS = ["mousemove", "mousedown", "keydown", "scroll", "touchstart"];
+// Shared by every open tab, so activity in any tab keeps the whole session signed in
+export const LAST_ACTIVITY_KEY = "authLastActivity";
 
 export const authMachine = Machine<AuthMachineContext, AuthMachineSchema, AuthMachineEvents>(
   {
@@ -168,17 +170,44 @@ export const authMachine = Machine<AuthMachineContext, AuthMachineSchema, AuthMa
         }
 
         let timer: ReturnType<typeof setTimeout>;
-        const restart = () => {
+        let lastWritten = -Infinity;
+
+        // Sign out only when no tab has been active for the whole timeout
+        const schedule = () => {
           clearTimeout(timer);
-          timer = setTimeout(() => send("IDLE_TIMEOUT"), IDLE_TIMEOUT_MS);
+          const stored = localStorage.getItem(LAST_ACTIVITY_KEY);
+          const lastActivity = stored === null ? Date.now() : Number(stored);
+          const remaining = IDLE_TIMEOUT_MS - (Date.now() - lastActivity);
+          if (remaining <= 0) {
+            send("IDLE_TIMEOUT");
+          } else {
+            timer = setTimeout(schedule, remaining);
+          }
         };
 
-        ACTIVITY_EVENTS.forEach((name) => window.addEventListener(name, restart, true));
-        restart();
+        const onActivity = () => {
+          const now = Date.now();
+          // at most one write a second, however often the mouse moves
+          if (now - lastWritten >= 1000) {
+            lastWritten = now;
+            localStorage.setItem(LAST_ACTIVITY_KEY, String(now));
+            schedule();
+          }
+        };
+
+        // Another tab recorded activity
+        const onStorage = (event: StorageEvent) => {
+          if (event.key === LAST_ACTIVITY_KEY) schedule();
+        };
+
+        ACTIVITY_EVENTS.forEach((name) => window.addEventListener(name, onActivity, true));
+        window.addEventListener("storage", onStorage);
+        onActivity();
 
         return () => {
           clearTimeout(timer);
-          ACTIVITY_EVENTS.forEach((name) => window.removeEventListener(name, restart, true));
+          ACTIVITY_EVENTS.forEach((name) => window.removeEventListener(name, onActivity, true));
+          window.removeEventListener("storage", onStorage);
         };
       },
       performSignup: async (ctx, event) => {
@@ -281,14 +310,17 @@ export const authMachine = Machine<AuthMachineContext, AuthMachineSchema, AuthMa
       },
       resetUser: assign((ctx: any, event: any) => ({
         user: undefined,
+        remember: undefined,
       })),
       setUserProfile: assign((ctx: any, event: any) => ({
         user: event.data.user,
+        signedOutReason: undefined,
       })),
       onSuccess: assign((ctx: any, event: any) => ({
         user: event.data.user,
         remember: event.data.remember,
         message: undefined,
+        signedOutReason: undefined,
       })),
       setIdleSignedOutReason: assign((ctx: any, event: any) => ({
         signedOutReason: IDLE_SIGNED_OUT_MESSAGE,
