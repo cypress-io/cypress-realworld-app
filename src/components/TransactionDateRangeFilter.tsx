@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { styled } from "@mui/material/styles";
 import { format as formatDate } from "date-fns";
+import { formatInTimeZone } from "date-fns-tz";
 import { Popover, Chip, useTheme, Drawer, Button, useMediaQuery, colors } from "@mui/material";
 import { ArrowDropDown as ArrowDropDownIcon, Cancel as CancelIcon } from "@mui/icons-material";
 import Calendar from "react-calendar";
@@ -80,6 +81,14 @@ const TransactionListDateRangeFilter: React.FC<TransactionListDateRangeFilterPro
       const label = `${formatButtonDate(dateRangeStart!)} - ${formatButtonDate(dateRangeEnd!)}`;
       return label;
     }
+
+    // No range picked in this component yet (e.g. the filter came in through props, or the
+    // filter remounted on a tab switch): label it from the active filter. Those values hold
+    // the local calendar day encoded as UTC (see localDateToUTCISOString), so format them in
+    // UTC; formatting in local time would shift the day outside UTC.
+    const { dateRangeStart, dateRangeEnd } = dateRangeFilters;
+    const formatFilterDate = (isoDate: string) => formatInTimeZone(isoDate, "UTC", "MMM, d yyyy");
+    return `${formatFilterDate(dateRangeStart!)} - ${formatFilterDate(dateRangeEnd!)}`;
   };
 
   return (

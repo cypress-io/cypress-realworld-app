@@ -2,6 +2,7 @@ import React from "react";
 import { styled } from "@mui/material/styles";
 import { Paper, Typography, Grid } from "@mui/material";
 import UserSettingsForm from "../components/UserSettingsForm";
+import UserAvatarUpload from "../components/UserAvatarUpload";
 import { Interpreter } from "xstate";
 import { AuthMachineContext, AuthMachineEvents } from "../machines/authMachine";
 import { useActor } from "@xstate/react";
@@ -48,6 +49,9 @@ const UserSettingsContainer: React.FC<Props> = ({ authService }) => {
           <PersonalSettingsIllustration style={{ height: 200, width: 300 }} />
         </Grid>
         <Grid item style={{ width: "50%" }}>
+          {currentUser && (
+            <UserAvatarUpload userProfile={currentUser} onSaved={() => sendAuth("REFRESH")} />
+          )}
           {currentUser && <UserSettingsForm userProfile={currentUser} updateUser={updateUser} />}
         </Grid>
       </Grid>
