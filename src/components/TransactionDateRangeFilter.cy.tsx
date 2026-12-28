@@ -1,7 +1,7 @@
 import * as React from "react";
 import { addDays, format as formatDate, startOfDay } from "date-fns";
 import TransactionDateRangeFilter from "./TransactionDateRangeFilter";
-import { endOfDayUTC } from "../utils/transactionUtils";
+import { endOfDayUTC, localDateToUTCISOString } from "../utils/transactionUtils";
 
 describe("Transaction Date Range Filter", () => {
   it("should default to ALL", () => {
@@ -21,9 +21,12 @@ describe("Transaction Date Range Filter", () => {
   it("should render a defined date range filter", () => {
     const filterDateRangeSpy = cy.spy();
     const resetDateRangeSpy = cy.spy();
+    // Build the filter the way the app stores it, so the label is checked in every timezone
+    const rangeStart = startOfDay(new Date(2018, 0, 1));
+    const rangeEnd = startOfDay(new Date(2030, 11, 5));
     const dateRangeFilters = {
-      dateRangeStart: new Date("Jan 01 2018").toISOString(),
-      dateRangeEnd: new Date("Dec 05 2030").toISOString(),
+      dateRangeStart: localDateToUTCISOString(rangeStart),
+      dateRangeEnd: localDateToUTCISOString(rangeEnd),
     };
 
     cy.mount(
@@ -34,8 +37,8 @@ describe("Transaction Date Range Filter", () => {
       />
     );
     cy.get("[data-test='transaction-list-filter-date-range-button']")
-      .should("contain", formatDate(new Date(dateRangeFilters.dateRangeStart), "MMM, d yyyy"))
-      .and("contain", formatDate(new Date(dateRangeFilters.dateRangeEnd), "MMM, d yyyy"));
+      .should("contain", formatDate(rangeStart, "MMM, d yyyy"))
+      .and("contain", formatDate(rangeEnd, "MMM, d yyyy"));
   });
 
   it("should set a date range filter", () => {

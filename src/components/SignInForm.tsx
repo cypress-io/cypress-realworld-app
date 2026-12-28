@@ -89,6 +89,11 @@ const SignInForm: React.FC<Props> = ({ authService }) => {
             {authState.context.message}
           </Alert>
         )}
+        {authState.context?.signedOutReason && (
+          <Alert data-test="signin-idle-message" severity="info" className={classes.alertMessage}>
+            {authState.context.signedOutReason}
+          </Alert>
+        )}
         <div>
           <RWALogo className={classes.logo} />
         </div>

@@ -47,11 +47,13 @@ A payment application to demonstrate <strong>real-world</strong> usage of <a hre
 
 ## Features
 
-🛠 Built with [React][reactjs], [XState][xstate], [Express][express], [lowdb][lowdb], [Material-UI][material-ui] and [TypeScript][typescript]
-⚡️ Zero database dependencies
-🚀 Full-stack [Express][express]/[React][reactjs] application with real-world features and tests
-👮‍♂️ Local Authentication
-🔥 Database Seeding with End-to-end Tests
+🛠 Built with [React][reactjs], [XState][xstate], [Express][express], [lowdb][lowdb], [Material-UI][material-ui] and [TypeScript][typescript]\
+⚡️ Zero database dependencies\
+🚀 Full-stack [Express][express]/[React][reactjs] application with real-world features and tests\
+👮‍♂️ Local Authentication\
+⏱ Sign-out after 30 minutes without activity (skipped with "Remember me"), tested with `cy.clock()`\
+🖼 Profile photo upload by file picker or drag and drop\
+🔥 Database Seeding with End-to-end Tests\
 💻 CI/CD + [Cypress Cloud][cypresscloud]
 
 ## Getting Started
@@ -91,12 +93,6 @@ To clone the repo to your local system and install dependencies, execute the fol
 git clone https://github.com/cypress-io/cypress-realworld-app
 cd cypress-realworld-app
 yarn
-```
-
-#### Mac users with M-series chips will need to prepend `PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true`.
-
-```shell
-PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true yarn install
 ```
 
 ### Run the app
@@ -142,12 +138,14 @@ yarn cypress:open
 
 ## Tests
 
-| Type      | Location                                 |
-| --------- | ---------------------------------------- |
-| api       | [cypress/tests/api](./cypress/tests/api) |
-| ui        | [cypress/tests/ui](./cypress/tests/ui)   |
-| component | [src/(next to component)](./src)         |
-| unit      | [`src/__tests__`](./src/__tests__)       |
+| Type      | Location                                 | Run headless (no browser window)               |
+| --------- | ---------------------------------------- | ---------------------------------------------- |
+| api       | [cypress/tests/api](./cypress/tests/api) | `yarn test:api`                                |
+| ui        | [cypress/tests/ui](./cypress/tests/ui)   | `yarn cypress:run --spec "cypress/tests/ui/*"` |
+| component | [src/(next to component)](./src)         | `yarn cypress:run:component`                   |
+| unit      | [`src/__tests__`](./src/__tests__)       | `yarn test:unit:ci`                            |
+
+The api and ui tests need the app running (`yarn dev`) in another terminal. `yarn cypress:run` without `--spec` runs every spec in [cypress/tests](./cypress/tests), including the demo and third-party authentication specs. `yarn cypress:open` lets you pick and watch tests in the browser instead.
 
 ## Database
 
@@ -158,6 +156,8 @@ yarn cypress:open
 - Updates via the React frontend are sent to the [Express][express] server and handled by a set of [database utilities](backend/database.ts)
 
 - Generate a new database using `yarn db:seed`.
+
+- Using the app or running the tests rewrites `data/database.json`, so `git status` shows it as modified. That's expected. Don't commit it: run `git checkout data/database.json` to discard the changes, or `yarn db:seed:dev` to reset it from the seed. Profile photos uploaded in the app are saved in `data/uploads`, which git ignores and seeding empties.
 
 - An [empty database seed](./data/empty-seed.json) is provided along with a script (`yarn start:empty`) to view the application without data.
 
@@ -174,8 +174,8 @@ yarn cypress:open
 | start          | Starts backend and frontend                                                                                                                                                       |
 | types          | Validates types                                                                                                                                                                   |
 | db:seed        | Generates fresh database seeds for json files in /data                                                                                                                            |
-| start:empty    | Starts backend, frontend and Cypress with empty database seed                                                                                                                     |
-| tsnode         | Customized ts-node command to get around react-scripts restrictions                                                                                                               |
+| start:empty    | Starts backend in watch mode and frontend with an empty database seed                                                                                                             |
+| tsnode         | Runs a TypeScript file with ts-node and the backend's tsconfig, instrumented for code coverage                                                                                    |
 | list:dev:users | Provides id and username for users in the dev database                                                                                                                            |
 
 For a complete list of scripts see [package.json](./package.json)
@@ -187,7 +187,7 @@ The Cypress Real-World App uses the [@cypress/code-coverage](https://github.com/
 To generate a code coverage report:
 
 1. Start the development server with coverage enabled by running `yarn dev:coverage`.
-2. Run `yarn cypress:run --env coverage=true` and wait for the test run to complete.
+2. Run `yarn cypress:run --expose coverage=true` and wait for the test run to complete.
 3. Once the test run is complete, you can view the report at `coverage/index.html`.
 
 ## 3rd Party Authentication Providers
