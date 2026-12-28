@@ -3,6 +3,12 @@ on:
   push:
     branches:
       - develop
+# The default GITHUB_TOKEN is read-only, so grant what this job needs:
+# contents to push the merge (or a conflict branch), pull-requests to open the conflict PR,
+# request a reviewer and add a label.
+permissions:
+  contents: write
+  pull-requests: write
 jobs:
   merge-develop-into-flake-demo:
     runs-on: ubuntu-latest
