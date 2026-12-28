@@ -138,10 +138,13 @@ jobs:
           # determine the unique run id necessary to re-run the checks
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Percy visual snapshots (only used by the UI - Chrome suite).
-          # The nonce and total stitch the parallel containers into one Percy build.
+          # Every container in an attempt joins one open-ended Percy build (total -1), which the
+          # "Finalize Percy build" job closes. A fixed total would leave the build stuck when
+          # only failed jobs are re-run: that attempt has fewer containers (which then split all
+          # of the suite's specs between them, so the new build still gets every snapshot).
           PERCY_TOKEN: ${{ secrets.PERCY_TOKEN }}
           PERCY_PARALLEL_NONCE: ${{ github.run_id }}-${{ github.run_attempt }}
-          PERCY_PARALLEL_TOTAL: 5
+          PERCY_PARALLEL_TOTAL: -1
 
       - name: Coverage summary
         run: npx nyc report --reporter=text || true
@@ -152,6 +155,22 @@ jobs:
           name: coverage-${{ matrix.suite.id }}-${{ matrix.containers }}
           path: coverage
           if-no-files-found: ignore
+
+  # Close the Percy build that the UI - Chrome containers of this attempt added snapshots to.
+  # Runs even when tests fail, so the build never stays open.
+  finalize-percy:
+    name: Finalize Percy build
+    runs-on: ubuntu-latest
+    needs: cypress-tests
+    if: ${{ !cancelled() && needs.cypress-tests.result != 'skipped' }}
+    env:
+      PERCY_TOKEN: ${{ secrets.PERCY_TOKEN }}
+      PERCY_PARALLEL_NONCE: ${{ github.run_id }}-${{ github.run_attempt }}
+      PERCY_PARALLEL_TOTAL: -1
+    steps:
+      - name: Finalize Percy build
+        if: ${{ env.PERCY_TOKEN != '' }}
+        run: npx --yes @percy/cli@1.30.5 build:finalize
 
   # Send the coverage from every test container to Codecov in one go.
   # This runs on the plain runner (not the Cypress container), which already
