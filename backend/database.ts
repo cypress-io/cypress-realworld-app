@@ -91,6 +91,9 @@ const adapter = new FileSync<DbSchema>(databaseFile);
 
 const db = low(adapter);
 
+// Uploaded profile photos (git-ignored); the database only stores their URLs
+export const uploadsDirectory = path.join(__dirname, "../data/uploads");
+
 export const seedDatabase = () => {
   const testSeed = JSON.parse(
     fs.readFileSync(path.join(process.cwd(), "data", "database-seed.json"), "utf-8")
@@ -98,6 +101,9 @@ export const seedDatabase = () => {
 
   // seed database with test data
   db.setState(testSeed).write();
+
+  // remove uploaded profile photos so every user gets their original avatar back
+  fs.rmSync(uploadsDirectory, { recursive: true, force: true });
   return;
 };
 

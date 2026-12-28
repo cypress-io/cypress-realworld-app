@@ -7,7 +7,7 @@ import {
   Contact,
   TransactionStatus,
 } from "../../../src/models";
-import { addDays, isWithinInterval, startOfDay } from "date-fns";
+import { addDays, format as formatDate, isWithinInterval, startOfDay } from "date-fns";
 import {
   endOfDayUTC,
   isoStringToLocalMidnightStart,
@@ -249,6 +249,9 @@ describe("Transaction Feed", function () {
           cy.wait(`@${feed.routeAlias}`).its("response.body.results").as("unfilteredResults");
 
           cy.pickDateRange(dateRangeStart, dateRangeEnd);
+          cy.getBySelLike("filter-date-range-button")
+            .should("contain", formatDate(dateRangeStart, "MMM, d yyyy"))
+            .and("contain", formatDate(dateRangeEnd, "MMM, d yyyy"));
 
           cy.wait(`@${feed.routeAlias}`)
             .its("response.body.results")

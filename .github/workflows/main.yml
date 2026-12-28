@@ -103,13 +103,26 @@ jobs:
           name: build
           path: build
 
+      # Start the app and wait for it ourselves: the action's own wait-on gives up on the
+      # first refused connection ("Socket closed before the connection was established").
+      - name: Install dependencies
+        uses: cypress-io/github-action@v6
+        with:
+          runTests: false
+
+      - name: Start the app
+        if: ${{ !matrix.suite.component }}
+        run: nohup yarn start:ci > start-ci.log 2>&1 &
+
+      - name: Wait for the frontend and API
+        if: ${{ !matrix.suite.component }}
+        run: npx wait-on --timeout 120000 http://localhost:3000 http://localhost:3001 || (cat start-ci.log; exit 1)
+
       - name: ${{ matrix.suite.name }}
         uses: cypress-io/github-action@v6
         with:
+          install: false
           component: ${{ matrix.suite.component == true }}
-          start: ${{ !matrix.suite.component && 'yarn start:ci' || '' }}
-          wait-on: ${{ !matrix.suite.component && 'http://localhost:3000, http://localhost:3001' || '' }}
-          wait-on-timeout: 120
           browser: ${{ matrix.suite.browser }}
           spec: ${{ matrix.suite.spec }}
           config: ${{ matrix.suite.mobile && '{"e2e":{"viewportWidth":375,"viewportHeight":667}}' || '' }}

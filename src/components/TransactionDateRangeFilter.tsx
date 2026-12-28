@@ -80,6 +80,13 @@ const TransactionListDateRangeFilter: React.FC<TransactionListDateRangeFilterPro
       const label = `${formatButtonDate(dateRangeStart!)} - ${formatButtonDate(dateRangeEnd!)}`;
       return label;
     }
+
+    // No range picked in this component yet (e.g. the filter came in through props):
+    // label it from the active filter instead of showing "undefined".
+    const { dateRangeStart, dateRangeEnd } = dateRangeFilters;
+    return `${formatButtonDate(new Date(dateRangeStart!))} - ${formatButtonDate(
+      new Date(dateRangeEnd!)
+    )}`;
   };
 
   return (
