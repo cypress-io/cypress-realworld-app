@@ -51,6 +51,8 @@ A payment application to demonstrate <strong>real-world</strong> usage of <a hre
 ⚡️ Zero database dependencies
 🚀 Full-stack [Express][express]/[React][reactjs] application with real-world features and tests
 👮‍♂️ Local Authentication
+⏱ Sign-out after 30 minutes without activity (skipped with "Remember me"), tested with `cy.clock()`
+🖼 Profile photo upload by file picker or drag and drop
 🔥 Database Seeding with End-to-end Tests
 💻 CI/CD + [Cypress Cloud][cypresscloud]
 

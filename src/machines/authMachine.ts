@@ -30,12 +30,21 @@ export type AuthMachineEvents =
   | { type: "COGNITO" }
   | { type: "OKTA" }
   | { type: "GOOGLE" }
-  | { type: "SIGNUP" };
+  | { type: "SIGNUP" }
+  | { type: "IDLE_TIMEOUT" };
 
 export interface AuthMachineContext {
   user?: User;
   message?: string;
+  remember?: boolean;
+  signedOutReason?: string;
 }
+
+// Sign people out after this long without activity, unless they chose "remember me".
+// Plain browser timers, so tests can control them with cy.clock() and cy.tick().
+export const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+export const IDLE_SIGNED_OUT_MESSAGE = "You were signed out after 30 minutes of inactivity.";
+const ACTIVITY_EVENTS = ["mousemove", "mousedown", "keydown", "scroll", "touchstart"];
 
 export const authMachine = Machine<AuthMachineContext, AuthMachineSchema, AuthMachineEvents>(
   {
@@ -44,6 +53,8 @@ export const authMachine = Machine<AuthMachineContext, AuthMachineSchema, AuthMa
     context: {
       user: undefined,
       message: undefined,
+      remember: undefined,
+      signedOutReason: undefined,
     },
     states: {
       unauthorized: {
@@ -65,6 +76,7 @@ export const authMachine = Machine<AuthMachineContext, AuthMachineSchema, AuthMa
         },
       },
       loading: {
+        entry: "clearSignedOutReason",
         invoke: {
           src: "performLogin",
           onDone: { target: "authorized", actions: "onSuccess" },
@@ -107,10 +119,12 @@ export const authMachine = Machine<AuthMachineContext, AuthMachineSchema, AuthMa
       },
       authorized: {
         entry: "redirectHomeAfterLogin",
+        invoke: { src: "idleTimer" },
         on: {
           UPDATE: "updating",
           REFRESH: "refreshing",
           LOGOUT: "logout",
+          IDLE_TIMEOUT: { target: "logout", actions: "setIdleSignedOutReason" },
         },
       },
       auth0: {
@@ -147,6 +161,26 @@ export const authMachine = Machine<AuthMachineContext, AuthMachineSchema, AuthMa
   },
   {
     services: {
+      idleTimer: (ctx) => (send) => {
+        // "Remember me" keeps people signed in for 30 days, so it skips the idle timer
+        if (ctx.remember) {
+          return;
+        }
+
+        let timer: ReturnType<typeof setTimeout>;
+        const restart = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => send("IDLE_TIMEOUT"), IDLE_TIMEOUT_MS);
+        };
+
+        ACTIVITY_EVENTS.forEach((name) => window.addEventListener(name, restart, true));
+        restart();
+
+        return () => {
+          clearTimeout(timer);
+          ACTIVITY_EVENTS.forEach((name) => window.removeEventListener(name, restart, true));
+        };
+      },
       performSignup: async (ctx, event) => {
         const payload = omit("type", event);
         const resp = await httpClient.post(`http://localhost:${backendPort}/users`, payload);
@@ -158,7 +192,8 @@ export const authMachine = Machine<AuthMachineContext, AuthMachineSchema, AuthMa
           .post(`http://localhost:${backendPort}/login`, event)
           .then(({ data }) => {
             history.push("/");
-            return data;
+            // @ts-ignore
+            return { ...data, remember: Boolean(event.remember) };
           })
           .catch((error) => {
             throw new Error("Username or password is invalid");
@@ -252,7 +287,14 @@ export const authMachine = Machine<AuthMachineContext, AuthMachineSchema, AuthMa
       })),
       onSuccess: assign((ctx: any, event: any) => ({
         user: event.data.user,
+        remember: event.data.remember,
         message: undefined,
+      })),
+      setIdleSignedOutReason: assign((ctx: any, event: any) => ({
+        signedOutReason: IDLE_SIGNED_OUT_MESSAGE,
+      })),
+      clearSignedOutReason: assign((ctx: any, event: any) => ({
+        signedOutReason: undefined,
       })),
       onError: assign((ctx: any, event: any) => ({
         message: event.data.message,
