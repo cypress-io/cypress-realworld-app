@@ -159,42 +159,6 @@ describe("Transactions", () => {
     expect(ids).toContain(payment.id);
   });
 
-  it("should reject (update) a transaction", () => {
-    const user: User = getAllUsers()[0];
-
-    const transactions = getTransactionsByUserId(user.id);
-    expect(transactions.length).toBeGreaterThanOrEqual(transactionsPerUser);
-
-    const transaction = transactions[0];
-    expect(transaction.requestStatus).not.toEqual("rejected");
-
-    const edits: Partial<Transaction> = {
-      requestStatus: TransactionRequestStatus.rejected,
-    };
-    updateTransactionById(transaction.id, edits);
-
-    const updatedTransaction = getTransactionById(transaction.id);
-    expect(updatedTransaction.requestStatus).toEqual("rejected");
-  });
-
-  it("should accept (update) a transaction", () => {
-    const user: User = getAllUsers()[0];
-
-    const transactions = getTransactionsByUserId(user.id);
-    expect(transactions.length).toBeGreaterThanOrEqual(transactionsPerUser);
-
-    const transaction = transactions[0];
-    expect(transaction.requestStatus).not.toEqual("accepted");
-
-    const edits: Partial<Transaction> = {
-      requestStatus: TransactionRequestStatus.accepted,
-    };
-    updateTransactionById(transaction.id, edits);
-
-    const updatedTransaction = getTransactionById(transaction.id);
-    expect(updatedTransaction.requestStatus).toEqual("accepted");
-  });
-
   describe("deciding a payment request", () => {
     const createRequest = () => {
       const requester: User = getAllUsers()[0];
@@ -279,6 +243,51 @@ describe("Transactions", () => {
         updateTransactionById(request.id, { requestStatus: TransactionRequestStatus.rejected })
       ).toBe(false);
       expect(getTransactionById(request.id).requestStatus).toEqual("accepted");
+    });
+
+    it("does not let a decided request be put back to pending and accepted again", () => {
+      const { request, requester, payer } = createRequest();
+      updateTransactionById(request.id, { requestStatus: TransactionRequestStatus.accepted });
+      const afterFirst = balances(requester, payer);
+
+      expect(
+        updateTransactionById(request.id, { requestStatus: TransactionRequestStatus.pending })
+      ).toBe(false);
+      expect(getTransactionById(request.id).requestStatus).toEqual("accepted");
+
+      expect(
+        updateTransactionById(request.id, { requestStatus: TransactionRequestStatus.accepted })
+      ).toBe(false);
+      expect(balances(requester, payer)).toEqual(afterFirst);
+      expect(receivedNotifications(requester, request.id)).toHaveLength(1);
+    });
+
+    it("does not let a payment be turned into a request", () => {
+      const sender: User = getAllUsers()[0];
+      const receiver: User = getAllUsers()[1];
+      const payment = createTransaction(sender.id, "payment", {
+        source: getBankAccountsByUserId(sender.id)[0].id!,
+        senderId: sender.id,
+        receiverId: receiver.id,
+        description: `Payment: ${sender.id} to ${receiver.id}`,
+        amount: 1,
+        privacyLevel: DefaultPrivacyLevel.private,
+        status: TransactionStatus.pending,
+      });
+      const before = balances(sender, receiver);
+
+      for (const requestStatus of [
+        TransactionRequestStatus.pending,
+        TransactionRequestStatus.accepted,
+        TransactionRequestStatus.rejected,
+      ]) {
+        expect(updateTransactionById(payment.id, { requestStatus })).toBe(false);
+      }
+
+      const unchanged = getTransactionById(payment.id);
+      expect(unchanged.requestStatus).toBeUndefined();
+      expect(unchanged.status).toEqual("complete");
+      expect(balances(sender, receiver)).toEqual(before);
     });
   });
 

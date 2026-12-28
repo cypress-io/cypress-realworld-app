@@ -8,6 +8,7 @@ import {
   updateTransactionById,
   getPublicTransactionsDefaultSort,
   getTransactionByIdForApi,
+  getTransactionById,
   getTransactionsForUserForApi,
   getPublicTransactionsByQuery,
 } from "./database";
@@ -174,12 +175,25 @@ router.patch(
   validateMiddleware([shortIdValidation("transactionId"), ...isTransactionPatchValidator]),
   (req, res) => {
     const { transactionId } = req.params;
+    const transaction = getTransactionById(transactionId);
 
+    if (!transaction) {
+      res.status(404).json({ error: "Transaction not found" });
+      return;
+    }
+
+    // only the person a request was sent to (who pays it) can accept or reject it
+    if (transaction.receiverId !== req.user?.id) {
+      res.status(403).json({ error: "Only the receiver of a request can accept or reject it" });
+      return;
+    }
+
+    // save requestStatus only: no other field of a transaction can be changed through the API
     /* istanbul ignore next */
-    const updated = updateTransactionById(transactionId, req.body);
+    const updated = updateTransactionById(transactionId, { requestStatus: req.body.requestStatus });
 
     if (!updated) {
-      res.status(422).json({ error: "This request has already been accepted or rejected" });
+      res.status(422).json({ error: "Only a pending request can be accepted or rejected" });
       return;
     }
 

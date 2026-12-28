@@ -144,11 +144,115 @@ describe("Transactions API", function () {
   });
 
   context("PATCH /transactions/:transactionId", function () {
-    it("updates a transaction", function () {
-      cy.request("PATCH", `${apiTransactions}/${ctx.transactionId}`, {
-        requestStatus: "rejected",
-      }).then((response) => {
-        expect(response.status).to.eq(204);
+    // a pending request sent to the authenticated user, who pays it if they accept
+    const findRequestToUser = () =>
+      cy.database("find", "transactions", {
+        receiverId: ctx.authenticatedUser!.id,
+        requestStatus: "pending",
+      });
+
+    it("accepts a pending request sent to the user", function () {
+      findRequestToUser().then((request: Transaction) => {
+        cy.request("PATCH", `${apiTransactions}/${request.id}`, {
+          requestStatus: "accepted",
+        }).then((response) => {
+          expect(response.status).to.eq(204);
+        });
+
+        cy.database("find", "transactions", { id: request.id }).then((updated: Transaction) => {
+          expect(updated.requestStatus).to.eq("accepted");
+          expect(updated.status).to.eq("complete");
+        });
+      });
+    });
+
+    it("rejects a pending request sent to the user", function () {
+      findRequestToUser().then((request: Transaction) => {
+        cy.request("PATCH", `${apiTransactions}/${request.id}`, {
+          requestStatus: "rejected",
+        }).then((response) => {
+          expect(response.status).to.eq(204);
+        });
+
+        cy.database("find", "transactions", { id: request.id }).then((updated: Transaction) => {
+          expect(updated.requestStatus).to.eq("rejected");
+          expect(updated.status).to.eq("complete");
+        });
+      });
+    });
+
+    it("errors when the request was already accepted or rejected", function () {
+      findRequestToUser().then((request: Transaction) => {
+        cy.request("PATCH", `${apiTransactions}/${request.id}`, { requestStatus: "accepted" });
+
+        for (const requestStatus of ["accepted", "rejected", "pending"]) {
+          cy.request({
+            method: "PATCH",
+            url: `${apiTransactions}/${request.id}`,
+            failOnStatusCode: false,
+            body: { requestStatus },
+          }).then((response) => {
+            expect(response.status).to.eq(422);
+          });
+        }
+
+        cy.database("find", "transactions", { id: request.id }).then((updated: Transaction) => {
+          expect(updated.requestStatus).to.eq("accepted");
+        });
+      });
+    });
+
+    it("errors when the user is not the receiver of the request", function () {
+      // a request the authenticated user sent: only the other person can decide it
+      cy.database("find", "transactions", {
+        senderId: ctx.authenticatedUser!.id,
+        requestStatus: "pending",
+      }).then((request: Transaction) => {
+        cy.request({
+          method: "PATCH",
+          url: `${apiTransactions}/${request.id}`,
+          failOnStatusCode: false,
+          body: { requestStatus: "accepted" },
+        }).then((response) => {
+          expect(response.status).to.eq(403);
+        });
+
+        cy.database("find", "transactions", { id: request.id }).then((updated: Transaction) => {
+          expect(updated.requestStatus).to.eq("pending");
+        });
+      });
+    });
+
+    it("errors when a payment is given a request status", function () {
+      cy.database("find", "transactions", {
+        receiverId: ctx.authenticatedUser!.id,
+        requestStatus: "",
+      }).then((payment: Transaction) => {
+        cy.request({
+          method: "PATCH",
+          url: `${apiTransactions}/${payment.id}`,
+          failOnStatusCode: false,
+          body: { requestStatus: "pending" },
+        }).then((response) => {
+          expect(response.status).to.eq(422);
+        });
+      });
+    });
+
+    it("changes only the request status", function () {
+      findRequestToUser().then((request: Transaction) => {
+        cy.request("PATCH", `${apiTransactions}/${request.id}`, {
+          requestStatus: "accepted",
+          amount: 1,
+          receiverId: ctx.receiver!.id,
+        }).then((response) => {
+          expect(response.status).to.eq(204);
+        });
+
+        cy.database("find", "transactions", { id: request.id }).then((updated: Transaction) => {
+          expect(updated.amount).to.eq(request.amount);
+          expect(updated.receiverId).to.eq(request.receiverId);
+        });
       });
     });
 

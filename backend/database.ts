@@ -60,6 +60,7 @@ import {
   getQueryWithoutFilterFields,
   getPayAppCreditedAmount,
   isRequestTransaction,
+  isPendingRequestTransaction,
   formatFullName,
   isLikeNotification,
   isCommentNotification,
@@ -581,7 +582,7 @@ const saveTransaction = (transaction: Transaction): Transaction => {
   return getTransactionBy("id", transaction.id);
 };
 
-// Returns false, and changes nothing, when asked to decide a request that has already been decided
+// Returns false, and changes nothing, when edits.requestStatus is set on anything but a pending request
 export const updateTransactionById = (
   transactionId: string,
   edits: Partial<Transaction>
@@ -591,16 +592,19 @@ export const updateTransactionById = (
   const sender = getUserById(senderId);
   const receiver = getUserById(receiverId);
 
+  if (edits.requestStatus !== undefined) {
+    // only a pending request takes a requestStatus: a payment never becomes a request,
+    // and a decided request can't be decided again, switched, or put back to pending
+    if (!isPendingRequestTransaction(transaction)) {
+      return false;
+    }
+  }
+
   const isDecision =
     edits.requestStatus === TransactionRequestStatus.accepted ||
     edits.requestStatus === TransactionRequestStatus.rejected;
 
-  if (isRequestTransaction(transaction) && isDecision) {
-    // a request is accepted or rejected once, while it is still pending
-    if (transaction.requestStatus !== TransactionRequestStatus.pending) {
-      return false;
-    }
-
+  if (isDecision) {
     // if accepted, the receiver pays the request: debit receiver, credit sender
     if (edits.requestStatus === TransactionRequestStatus.accepted) {
       debitPayAppBalance(receiver, transaction);
