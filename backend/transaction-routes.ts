@@ -176,7 +176,12 @@ router.patch(
     const { transactionId } = req.params;
 
     /* istanbul ignore next */
-    updateTransactionById(transactionId, req.body);
+    const updated = updateTransactionById(transactionId, req.body);
+
+    if (!updated) {
+      res.status(422).json({ error: "This request has already been accepted or rejected" });
+      return;
+    }
 
     res.sendStatus(204);
   }

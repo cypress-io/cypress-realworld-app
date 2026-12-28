@@ -581,26 +581,45 @@ const saveTransaction = (transaction: Transaction): Transaction => {
   return getTransactionBy("id", transaction.id);
 };
 
-export const updateTransactionById = (transactionId: string, edits: Partial<Transaction>) => {
+// Returns false, and changes nothing, when asked to decide a request that has already been decided
+export const updateTransactionById = (
+  transactionId: string,
+  edits: Partial<Transaction>
+): boolean => {
   const transaction = getTransactionBy("id", transactionId);
   const { senderId, receiverId } = transaction;
   const sender = getUserById(senderId);
   const receiver = getUserById(receiverId);
 
-  // if payment, debit sender's balance for payment amount
-  if (isRequestTransaction(transaction)) {
-    debitPayAppBalance(receiver, transaction);
-    creditPayAppBalance(sender, transaction);
-    edits.status = TransactionStatus.complete;
+  const isDecision =
+    edits.requestStatus === TransactionRequestStatus.accepted ||
+    edits.requestStatus === TransactionRequestStatus.rejected;
 
-    createPaymentNotification(
-      transaction.senderId,
-      transaction.id,
-      PaymentNotificationStatus.received
-    );
+  if (isRequestTransaction(transaction) && isDecision) {
+    // a request is accepted or rejected once, while it is still pending
+    if (transaction.requestStatus !== TransactionRequestStatus.pending) {
+      return false;
+    }
+
+    // if accepted, the receiver pays the request: debit receiver, credit sender
+    if (edits.requestStatus === TransactionRequestStatus.accepted) {
+      debitPayAppBalance(receiver, transaction);
+      creditPayAppBalance(sender, transaction);
+
+      createPaymentNotification(
+        transaction.senderId,
+        transaction.id,
+        PaymentNotificationStatus.received
+      );
+    }
+
+    // accepted or rejected, the request is now resolved; a rejection moves no money
+    edits.status = TransactionStatus.complete;
+    edits.requestResolvedAt = new Date();
   }
 
   db.get(TRANSACTION_TABLE).find(transaction).assign(edits).write();
+  return true;
 };
 
 // Likes

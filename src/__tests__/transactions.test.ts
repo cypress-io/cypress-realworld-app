@@ -15,6 +15,7 @@ import {
   getPublicTransactionsDefaultSort,
   getUserById,
   getBankTransferByTransactionId,
+  getNotificationsByUserId,
 } from "../../backend/database";
 
 import {
@@ -192,6 +193,93 @@ describe("Transactions", () => {
 
     const updatedTransaction = getTransactionById(transaction.id);
     expect(updatedTransaction.requestStatus).toEqual("accepted");
+  });
+
+  describe("deciding a payment request", () => {
+    const createRequest = () => {
+      const requester: User = getAllUsers()[0];
+      const payer: User = getAllUsers()[1];
+
+      const request = createTransaction(requester.id, "request", {
+        source: getBankAccountsByUserId(requester.id)[0].id!,
+        senderId: requester.id,
+        receiverId: payer.id,
+        description: `Request: ${requester.id} from ${payer.id}`,
+        amount: 1,
+        privacyLevel: DefaultPrivacyLevel.private,
+        status: TransactionStatus.pending,
+      });
+
+      return { request, requester, payer };
+    };
+
+    const balances = (requester: User, payer: User) => ({
+      requester: getUserById(requester.id).balance,
+      payer: getUserById(payer.id).balance,
+    });
+
+    const receivedNotifications = (requester: User, transactionId: string) =>
+      getNotificationsByUserId(requester.id).filter(
+        (notification: any) =>
+          notification.transactionId === transactionId && notification.status === "received"
+      );
+
+    it("moves the money once when a request is accepted", () => {
+      const { request, requester, payer } = createRequest();
+      const before = balances(requester, payer);
+
+      expect(
+        updateTransactionById(request.id, { requestStatus: TransactionRequestStatus.accepted })
+      ).toBe(true);
+
+      const updated = getTransactionById(request.id);
+      expect(updated.requestStatus).toEqual("accepted");
+      expect(updated.status).toEqual("complete");
+      expect(updated.requestResolvedAt).toBeDefined();
+      expect(balances(requester, payer)).toEqual({
+        requester: before.requester + 100,
+        payer: before.payer - 100,
+      });
+      expect(receivedNotifications(requester, request.id)).toHaveLength(1);
+    });
+
+    it("moves no money when a request is rejected", () => {
+      const { request, requester, payer } = createRequest();
+      const before = balances(requester, payer);
+
+      expect(
+        updateTransactionById(request.id, { requestStatus: TransactionRequestStatus.rejected })
+      ).toBe(true);
+
+      const updated = getTransactionById(request.id);
+      expect(updated.requestStatus).toEqual("rejected");
+      expect(updated.status).toEqual("complete");
+      expect(balances(requester, payer)).toEqual(before);
+      expect(receivedNotifications(requester, request.id)).toHaveLength(0);
+    });
+
+    it("does not settle a request a second time when it is accepted again", () => {
+      const { request, requester, payer } = createRequest();
+      updateTransactionById(request.id, { requestStatus: TransactionRequestStatus.accepted });
+      const afterFirst = balances(requester, payer);
+
+      expect(
+        updateTransactionById(request.id, { requestStatus: TransactionRequestStatus.accepted })
+      ).toBe(false);
+
+      expect(balances(requester, payer)).toEqual(afterFirst);
+      expect(receivedNotifications(requester, request.id)).toHaveLength(1);
+    });
+
+    it("does not let a decided request be flipped", () => {
+      const { request } = createRequest();
+      updateTransactionById(request.id, { requestStatus: TransactionRequestStatus.accepted });
+
+      expect(
+        updateTransactionById(request.id, { requestStatus: TransactionRequestStatus.rejected })
+      ).toBe(false);
+      expect(getTransactionById(request.id).requestStatus).toEqual("accepted");
+    });
   });
 
   it("should add additional fields (e.g. retreiverName, senderName, etc) to a list of transactions for a user for API response", () => {
