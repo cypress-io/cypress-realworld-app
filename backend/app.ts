@@ -118,6 +118,7 @@ app.use("/notifications", notificationRoutes);
 app.use("/bankTransfers", bankTransferRoutes);
 
 app.use(express.static(join(__dirname, "../public")));
+app.use("/uploads", express.static(join(__dirname, "../data/uploads")));
 
 getBackendPort().then((port) => {
   app.listen(port);
