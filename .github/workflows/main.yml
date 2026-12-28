@@ -67,13 +67,24 @@ jobs:
       - name: __e Dir
         run: ls /__e
 
+      # Start the app and wait for it ourselves: the action's own wait-on gives up on the
+      # first refused connection ("Socket closed before the connection was established").
+      - name: Install dependencies
+        uses: cypress-io/github-action@v6
+        with:
+          runTests: false
+
+      - name: Start the app
+        run: nohup yarn start:ci > start-ci.log 2>&1 &
+
+      - name: Wait for the frontend and API
+        run: npx wait-on --timeout 120000 http://localhost:3000 http://localhost:3001 || (cat start-ci.log; exit 1)
+
       - name: "UI Tests - Chrome"
         uses: cypress-io/github-action@v6
         with:
+          install: false
           build: yarn cypress info
-          start: yarn start:ci
-          wait-on: "http://localhost:3000, http://localhost:3001"
-          wait-on-timeout: 120
           browser: chrome
           record: true
           parallel: true
@@ -114,13 +125,24 @@ jobs:
           name: build
           path: build
 
+      # Start the app and wait for it ourselves: the action's own wait-on gives up on the
+      # first refused connection ("Socket closed before the connection was established").
+      - name: Install dependencies
+        uses: cypress-io/github-action@v6
+        with:
+          runTests: false
+
+      - name: Start the app
+        run: nohup yarn start:ci > start-ci.log 2>&1 &
+
+      - name: Wait for the frontend and API
+        run: npx wait-on --timeout 120000 http://localhost:3000 http://localhost:3001 || (cat start-ci.log; exit 1)
+
       - name: "UI Tests - Chrome - Mobile"
         uses: cypress-io/github-action@v6
         with:
+          install: false
           config: '{"e2e":{"viewportWidth":375,"viewportHeight":667}}'
-          start: yarn start:ci
-          wait-on: "http://localhost:3000, http://localhost:3001"
-          wait-on-timeout: 120
           browser: chrome
           record: true
           parallel: true
@@ -160,12 +182,23 @@ jobs:
           name: build
           path: build
 
+      # Start the app and wait for it ourselves: the action's own wait-on gives up on the
+      # first refused connection ("Socket closed before the connection was established").
+      - name: Install dependencies
+        uses: cypress-io/github-action@v6
+        with:
+          runTests: false
+
+      - name: Start the app
+        run: nohup yarn start:ci > start-ci.log 2>&1 &
+
+      - name: Wait for the frontend and API
+        run: npx wait-on --timeout 120000 http://localhost:3000 http://localhost:3001 || (cat start-ci.log; exit 1)
+
       - name: "UI Tests - Firefox"
         uses: cypress-io/github-action@v6
         with:
-          start: yarn start:ci
-          wait-on: "http://localhost:3000, http://localhost:3001"
-          wait-on-timeout: 120
+          install: false
           browser: firefox
           record: true
           parallel: true
@@ -205,13 +238,24 @@ jobs:
           name: build
           path: build
 
+      # Start the app and wait for it ourselves: the action's own wait-on gives up on the
+      # first refused connection ("Socket closed before the connection was established").
+      - name: Install dependencies
+        uses: cypress-io/github-action@v6
+        with:
+          runTests: false
+
+      - name: Start the app
+        run: nohup yarn start:ci > start-ci.log 2>&1 &
+
+      - name: Wait for the frontend and API
+        run: npx wait-on --timeout 120000 http://localhost:3000 http://localhost:3001 || (cat start-ci.log; exit 1)
+
       - name: "UI Tests - Firefox - Mobile"
         uses: cypress-io/github-action@v6
         with:
+          install: false
           config: '{"e2e":{"viewportWidth":375,"viewportHeight":667}}'
-          start: yarn start:ci
-          wait-on: "http://localhost:3000, http://localhost:3001"
-          wait-on-timeout: 120
           browser: firefox
           record: true
           parallel: true

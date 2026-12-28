@@ -2,7 +2,7 @@
 ///<reference path="../global.d.ts" />
 
 import { pick } from "lodash/fp";
-import { differenceInMonths, parse as parseDate } from "date-fns";
+import { differenceInCalendarMonths, parse as parseDate } from "date-fns";
 import { isMobile } from "./utils";
 
 // Import Cypress Percy plugin command (https://docs.percy.io/docs/cypress)
@@ -300,7 +300,9 @@ Cypress.Commands.add("pickDateRange", (startDate, endDate) => {
       .invoke("text")
       .then((label: string) => {
         const parsedDate = parseDate(label, "MMMM yyyy", new Date());
-        const monthsDiff = differenceInMonths(new Date(), parsedDate);
+        // Months between the month shown and the month of the date asked for.
+        // Calendar months, so a day after the 1st doesn't fall short going backwards.
+        const monthsDiff = differenceInCalendarMonths(date, parsedDate);
 
         if (monthsDiff < 0) {
           for (let i = 0; i < Math.abs(monthsDiff); i++) {
