@@ -6,6 +6,9 @@
 # testing
 /coverage
 
+# profile photos uploaded while running the app
+/data/uploads
+
 # production
 /build
 

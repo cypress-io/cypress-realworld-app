@@ -226,6 +226,7 @@ const NavDrawer: React.FC<Props> = ({
         <Grid item>
           {currentUser && (
             <Avatar
+              data-test="sidenav-user-avatar"
               className={classes.avatar}
               alt={`${currentUser.firstName} ${currentUser.lastName}`}
               src={currentUser.avatar}
