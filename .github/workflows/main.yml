@@ -6,7 +6,13 @@ on:
       - "renovate/**"
 
 jobs:
+  # Setup
+  #  1. Install Cypress
+  #  2. Validate types and lint
+  #  3. Run unit tests
+  #  4. Build the app and share it with the test jobs
   install:
+    name: Setup Linux
     runs-on: ubuntu-latest
     container:
       image: cypress/browsers:22.20.0
@@ -21,6 +27,7 @@ jobs:
           runTests: false
       # report machine parameters
       - run: yarn cypress info
+      - run: yarn cypress cache list
       - run: node --version
       - run: node -p 'os.cpus()'
       - run: yarn types
@@ -35,8 +42,9 @@ jobs:
           if-no-files-found: error
           path: build
 
-  ui-chrome-tests:
-    timeout-minutes: 15
+  cypress-tests:
+    name: ${{ matrix.suite.name }} (${{ matrix.containers }})
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     container:
       image: cypress/browsers:22.20.0
@@ -49,77 +57,47 @@ jobs:
       # https://github.com/cypress-io/github-action/issues/48
       fail-fast: false
       matrix:
-        # run copies of the current job in parallel
+        # run 5 copies of each suite in parallel
         containers: [1, 2, 3, 4, 5]
+        suite:
+          - id: component
+            name: Cypress Component Tests
+            group: Component
+            component: true
+          - id: api
+            name: Cypress API Tests
+            group: API
+            browser: chrome
+            spec: cypress/tests/api/*
+          - id: ui-chrome
+            name: UI Tests - Chrome
+            group: UI - Chrome
+            browser: chrome
+            spec: cypress/tests/ui/*
+            percy: true
+          - id: ui-chrome-mobile
+            name: UI Tests - Chrome - Mobile
+            group: UI - Chrome - Mobile
+            browser: chrome
+            spec: cypress/tests/ui/*
+            mobile: true
+          - id: ui-firefox
+            name: UI Tests - Firefox
+            group: UI - Firefox
+            browser: firefox
+            spec: cypress/tests/ui/*
+          - id: ui-firefox-mobile
+            name: UI Tests - Firefox - Mobile
+            group: UI - Firefox - Mobile
+            browser: firefox
+            spec: cypress/tests/ui/*
+            mobile: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download the build folders
-        uses: actions/download-artifact@v4
-        with:
-          name: build
-          path: build
-
-      - name: Node info
-        run: node -v
-
-      - name: __e Dir
-        run: ls /__e
-
-      # Start the app and wait for it ourselves: the action's own wait-on gives up on the
-      # first refused connection ("Socket closed before the connection was established").
-      - name: Install dependencies
-        uses: cypress-io/github-action@v6
-        with:
-          runTests: false
-
-      - name: Start the app
-        run: nohup yarn start:ci > start-ci.log 2>&1 &
-
-      - name: Wait for the frontend and API
-        run: npx wait-on --timeout 120000 http://localhost:3000 http://localhost:3001 || (cat start-ci.log; exit 1)
-
-      - name: "UI Tests - Chrome"
-        uses: cypress-io/github-action@v6
-        with:
-          install: false
-          build: yarn cypress info
-          browser: chrome
-          record: true
-          parallel: true
-          group: "UI - Chrome"
-          spec: cypress/tests/ui/*
-          config-file: cypress.config.ts
-        env:
-          CYPRESS_PROJECT_ID: ${{ secrets.CYPRESS_PROJECT_ID }}
-          CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
-          # Recommended: pass the GitHub token lets this action correctly
-          # determine the unique run id necessary to re-run the checks
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DEBUG: "cypress:server:args"
-
-  ui-chrome-mobile-tests:
-    timeout-minutes: 15
-    runs-on: ubuntu-latest
-    container:
-      image: cypress/browsers:22.20.0
-      options: --user 1001
-    needs: install
-    strategy:
-      # when one test fails, DO NOT cancel the other
-      # containers, because this will kill Cypress processes
-      # leaving Cypress Cloud hanging ...
-      # https://github.com/cypress-io/github-action/issues/48
-      fail-fast: false
-      matrix:
-        # run copies of the current job in parallel
-        containers: [1, 2, 3, 4, 5]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Download the build folders
+      - name: Download the build folder
+        if: ${{ !matrix.suite.component }}
         uses: actions/download-artifact@v4
         with:
           name: build
@@ -133,21 +111,25 @@ jobs:
           runTests: false
 
       - name: Start the app
+        if: ${{ !matrix.suite.component }}
         run: nohup yarn start:ci > start-ci.log 2>&1 &
 
       - name: Wait for the frontend and API
+        if: ${{ !matrix.suite.component }}
         run: npx wait-on --timeout 120000 http://localhost:3000 http://localhost:3001 || (cat start-ci.log; exit 1)
 
-      - name: "UI Tests - Chrome - Mobile"
+      - name: ${{ matrix.suite.name }}
         uses: cypress-io/github-action@v6
         with:
           install: false
-          config: '{"e2e":{"viewportWidth":375,"viewportHeight":667}}'
-          browser: chrome
+          component: ${{ matrix.suite.component == true }}
+          browser: ${{ matrix.suite.browser }}
+          spec: ${{ matrix.suite.spec }}
+          config: ${{ matrix.suite.mobile && '{"e2e":{"viewportWidth":375,"viewportHeight":667}}' || '' }}
+          command-prefix: ${{ matrix.suite.percy && 'percy exec -- npx' || '' }}
           record: true
           parallel: true
-          group: "UI - Chrome - Mobile"
-          spec: cypress/tests/ui/*
+          group: ${{ matrix.suite.group }}
           config-file: cypress.config.ts
         env:
           CYPRESS_PROJECT_ID: ${{ secrets.CYPRESS_PROJECT_ID }}
@@ -155,116 +137,60 @@ jobs:
           # Recommended: pass the GitHub token lets this action correctly
           # determine the unique run id necessary to re-run the checks
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Percy visual snapshots (only used by the UI - Chrome suite).
+          # Every container in an attempt joins one open-ended Percy build (total -1), which the
+          # "Finalize Percy build" job closes. A fixed total would leave the build stuck when
+          # only failed jobs are re-run: that attempt has fewer containers (which then split all
+          # of the suite's specs between them, so the new build still gets every snapshot).
+          PERCY_TOKEN: ${{ secrets.PERCY_TOKEN }}
+          PERCY_PARALLEL_NONCE: ${{ github.run_id }}-${{ github.run_attempt }}
+          PERCY_PARALLEL_TOTAL: -1
 
-  ui-firefox-tests:
-    timeout-minutes: 15
+      - name: Coverage summary
+        run: npx nyc report --reporter=text || true
+
+      - name: Save coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.suite.id }}-${{ matrix.containers }}
+          path: coverage
+          if-no-files-found: ignore
+
+  # Close the Percy build that the UI - Chrome containers of this attempt added snapshots to.
+  # Runs even when tests fail, so the build never stays open.
+  finalize-percy:
+    name: Finalize Percy build
     runs-on: ubuntu-latest
-    container:
-      image: cypress/browsers:22.20.0
-      options: --user 1001
-    needs: install
-    strategy:
-      # when one test fails, DO NOT cancel the other
-      # containers, because this will kill Cypress processes
-      # leaving Cypress Cloud hanging ...
-      # https://github.com/cypress-io/github-action/issues/48
-      fail-fast: false
-      matrix:
-        # run copies of the current job in parallel
-        containers: [1, 2, 3, 4, 5]
+    needs: cypress-tests
+    if: ${{ !cancelled() && needs.cypress-tests.result != 'skipped' }}
+    env:
+      PERCY_TOKEN: ${{ secrets.PERCY_TOKEN }}
+      PERCY_PARALLEL_NONCE: ${{ github.run_id }}-${{ github.run_attempt }}
+      PERCY_PARALLEL_TOTAL: -1
+    steps:
+      - name: Finalize Percy build
+        if: ${{ env.PERCY_TOKEN != '' }}
+        run: npx --yes @percy/cli@1.30.5 build:finalize
+
+  # Send the coverage from every test container to Codecov in one go.
+  # This runs on the plain runner (not the Cypress container), which already
+  # has the tools the Codecov uploader needs to verify itself.
+  report-coverage:
+    name: Report coverage
+    runs-on: ubuntu-latest
+    needs: cypress-tests
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download the build folders
+      - name: Download coverage reports
         uses: actions/download-artifact@v4
         with:
-          name: build
-          path: build
+          pattern: coverage-*
+          path: coverage-reports
 
-      # Start the app and wait for it ourselves: the action's own wait-on gives up on the
-      # first refused connection ("Socket closed before the connection was established").
-      - name: Install dependencies
-        uses: cypress-io/github-action@v6
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
         with:
-          runTests: false
-
-      - name: Start the app
-        run: nohup yarn start:ci > start-ci.log 2>&1 &
-
-      - name: Wait for the frontend and API
-        run: npx wait-on --timeout 120000 http://localhost:3000 http://localhost:3001 || (cat start-ci.log; exit 1)
-
-      - name: "UI Tests - Firefox"
-        uses: cypress-io/github-action@v6
-        with:
-          install: false
-          browser: firefox
-          record: true
-          parallel: true
-          group: "UI - Firefox"
-          spec: cypress/tests/ui/*
-          config-file: cypress.config.ts
-        env:
-          CYPRESS_PROJECT_ID: ${{ secrets.CYPRESS_PROJECT_ID }}
-          CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
-          # Recommended: pass the GitHub token lets this action correctly
-          # determine the unique run id necessary to re-run the checks
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  ui-firefox-mobile-tests:
-    timeout-minutes: 15
-    runs-on: ubuntu-latest
-    container:
-      image: cypress/browsers:22.20.0
-      options: --user 1001
-    needs: install
-    strategy:
-      # when one test fails, DO NOT cancel the other
-      # containers, because this will kill Cypress processes
-      # leaving Cypress Cloud hanging ...
-      # https://github.com/cypress-io/github-action/issues/48
-      fail-fast: false
-      matrix:
-        # run copies of the current job in parallel
-        containers: [1, 2, 3, 4, 5]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Download the build folders
-        uses: actions/download-artifact@v4
-        with:
-          name: build
-          path: build
-
-      # Start the app and wait for it ourselves: the action's own wait-on gives up on the
-      # first refused connection ("Socket closed before the connection was established").
-      - name: Install dependencies
-        uses: cypress-io/github-action@v6
-        with:
-          runTests: false
-
-      - name: Start the app
-        run: nohup yarn start:ci > start-ci.log 2>&1 &
-
-      - name: Wait for the frontend and API
-        run: npx wait-on --timeout 120000 http://localhost:3000 http://localhost:3001 || (cat start-ci.log; exit 1)
-
-      - name: "UI Tests - Firefox - Mobile"
-        uses: cypress-io/github-action@v6
-        with:
-          install: false
-          config: '{"e2e":{"viewportWidth":375,"viewportHeight":667}}'
-          browser: firefox
-          record: true
-          parallel: true
-          group: "UI - Firefox - Mobile"
-          spec: cypress/tests/ui/*
-          config-file: cypress.config.ts
-        env:
-          CYPRESS_PROJECT_ID: ${{ secrets.CYPRESS_PROJECT_ID }}
-          CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
-          # Recommended: pass the GitHub token lets this action correctly
-          # determine the unique run id necessary to re-run the checks
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          directory: coverage-reports
+          token: ${{ secrets.CODECOV_TOKEN }}
