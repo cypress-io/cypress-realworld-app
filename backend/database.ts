@@ -268,7 +268,22 @@ export const createBankAccount = (bankaccount: BankAccount) => {
   return getBankAccountBy("id", bankaccount.id);
 };
 
+export const findActiveBankAccount = (
+  userId: string,
+  accountDetails: Partial<BankAccount>,
+): BankAccount | undefined =>
+  getBankAccountsByUserId(userId).find(
+    (account) =>
+      !account.isDeleted &&
+      account.bankName === accountDetails.bankName &&
+      account.accountNumber === accountDetails.accountNumber &&
+      account.routingNumber === accountDetails.routingNumber,
+  );
+
 export const createBankAccountForUser = (userId: string, accountDetails: Partial<BankAccount>) => {
+  const existing = findActiveBankAccount(userId, accountDetails);
+  if (existing) return existing;
+
   const accountId = shortid();
   const bankaccount: BankAccount = {
     id: accountId,

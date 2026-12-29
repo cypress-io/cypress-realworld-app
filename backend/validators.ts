@@ -30,6 +30,20 @@ export const userFieldsValidator = oneOf([
   check("defaultPrivacyLevel").exists(),
 ]);
 
+export function bankAccountError(account: {
+  bankName?: unknown;
+  accountNumber?: unknown;
+  routingNumber?: unknown;
+}): string | null {
+  const bankName = typeof account.bankName === "string" ? account.bankName.trim() : "";
+  const accountNumber = typeof account.accountNumber === "string" ? account.accountNumber.trim() : "";
+  const routingNumber = typeof account.routingNumber === "string" ? account.routingNumber.trim() : "";
+  if (bankName.length < 5) return "bank name must be at least 5 characters";
+  if (!/^[0-9]{9,12}$/.test(accountNumber)) return "account number must be 9 to 12 digits";
+  if (!/^[0-9]{9}$/.test(routingNumber)) return "routing number must be 9 digits";
+  return null;
+}
+
 export const isBankAccountValidator = [
   body("bankName").isString().trim(),
   body("accountNumber").isString().trim(),
