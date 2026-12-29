@@ -9,7 +9,7 @@ import {
   removeBankAccountById,
 } from "./database";
 import { ensureAuthenticated, validateMiddleware } from "./helpers";
-import { shortIdValidation, isBankAccountValidator } from "./validators";
+import { shortIdValidation, bankAccountError } from "./validators";
 const router = express.Router();
 
 // Routes
@@ -39,7 +39,11 @@ router.get(
 );
 
 //POST /bankAccounts (scoped-user)
-router.post("/", ensureAuthenticated, validateMiddleware(isBankAccountValidator), (req, res) => {
+router.post("/", ensureAuthenticated, (req, res) => {
+  const error = bankAccountError(req.body);
+  if (error) {
+    return res.status(422).json({ errors: [{ msg: error }] });
+  }
   /* istanbul ignore next */
   const account = createBankAccountForUser(req.user?.id!, req.body);
 
