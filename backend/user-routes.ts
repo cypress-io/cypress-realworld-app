@@ -22,6 +22,7 @@ import {
   searchValidation,
   userFieldsValidator,
   isUserValidator,
+  isSignupValidator,
 } from "./validators";
 import { backendPort } from "../src/utils/portUtils";
 const router = express.Router();
@@ -59,8 +60,16 @@ router.get("/search", ensureAuthenticated, validateMiddleware([searchValidation]
   res.status(200).json({ results: users });
 });
 
-router.post("/", userFieldsValidator, validateMiddleware(isUserValidator), (req, res) => {
+router.post(
+  "/",
+  userFieldsValidator,
+  validateMiddleware([...isSignupValidator, ...isUserValidator]),
+  (req, res) => {
   const userDetails: User = req.body;
+
+  if (getUserByUsername(userDetails.username)) {
+    return res.status(422).json({ errors: [{ msg: "username is already taken" }] });
+  }
 
   const user = createUser(userDetails);
 
@@ -107,7 +116,8 @@ router.patch(
   (req, res) => {
     const { userId } = req.params;
 
-    const edits: User = req.body;
+    // The id in the URL is the account. A body `id` must not replace it.
+    const { id: _ignored, ...edits } = req.body as User;
 
     updateUserById(userId, edits);
 
